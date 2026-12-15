@@ -49,8 +49,8 @@ h2{font-size:20px;font-weight:600;margin:22px 4px 10px}
 .help p{font-size:15px;margin-bottom:12px}
 .row{display:flex;flex-wrap:wrap;gap:8px}
 .help .btn.alt{background:#fff}
-#sheet{position:fixed;inset:0;background:var(--bg);overflow-y:auto;display:none;padding:14px 18px 24px;z-index:5}
-#sheet.on{display:block;animation:up .2s ease-out}
+#sheet,#hs{position:fixed;inset:0;background:var(--bg);overflow-y:auto;display:none;padding:14px 18px 24px;z-index:5}
+#sheet.on,#hs.on{display:block;animation:up .2s ease-out}
 @keyframes up{from{transform:translateY(40px);opacity:0}}
 .top{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:6px}
 .top h2{margin:0}
@@ -75,6 +75,11 @@ input::placeholder{color:#a9718a}
 #toast.on{opacity:1}
 #env{background:#fff;border:2px solid var(--line)}
 #env svg{width:56px;height:46px;flex:none}
+.time select{flex:1;min-width:0;height:54px;border-radius:18px;border:2px solid var(--mid);background:#fff;padding:0 14px;font:600 20px Fredoka,sans-serif;color:var(--ink)}
+select:focus-visible{outline:3px solid var(--pink);outline-offset:2px}
+.ed{min-width:48px;min-height:48px;color:var(--soft);font-size:15px}
+.swb{min-height:48px;display:flex;align-items:center}
+#hsave{width:100%;font-size:18px;min-height:56px;border-radius:28px;margin-top:22px}
 .sw{width:56px;height:34px;border-radius:17px;background:#e7c9d5;position:relative;flex:none;transition:background .15s}
 .sw:after{content:"";position:absolute;width:26px;height:26px;border-radius:50%;background:#fff;left:4px;top:4px;transition:left .15s}
 [aria-checked=true] .sw{background:var(--pink)}[aria-checked=true] .sw:after{left:26px}
@@ -132,6 +137,12 @@ input::placeholder{color:#a9718a}
  <p id="err" role="alert"></p>
  <button class="btn" id="save">Save</button><button class="btn" id="del">Delete medicine</button>
 </div>
+<div id="hs" role="dialog" aria-modal="true" aria-labelledby="hst">
+ <div class="top"><h2 id="hst"></h2><button class="btn small alt" id="hcancel">Cancel</button></div>
+ <div class="lab">Remind me every day at</div><div id="htimes"></div>
+ <div class="row"><button class="btn small alt" id="hmore">Add another time</button><button class="btn small alt" id="hreset">Use the usual times</button></div>
+ <p id="herr" role="alert"></p><button class="btn" id="hsave">Save</button>
+</div>
 <div id="letter" role="dialog" aria-modal="true" aria-labelledby="lt"><div class="paper"><h2 id="lt"></h2><p id="lb"></p><div id="sig"></div></div><button class="btn" id="lc">Close</button></div>
 <div id="toast" role="status"></div>
 <script>
@@ -161,7 +172,7 @@ function draw(){var now=Date.now(),L=doses(),h=new Date().getHours();
  words();health();
  var w=$('warn');w.textContent='';
  function warn(t,b,f){var c=el('div','warn');c.append(el('p','',t));var k=el('button','btn small',b);k.onclick=f;c.append(k);w.append(c)}
- if((S.meds.length||S.health.on.length)&&!S.notify)warn('Notifications are off, so reminders can’t show up.','Turn on',function(){Native.notifySettings()});
+ if((S.meds.length||S.health.on.some(function(v){return v[0]!=='='}))&&!S.notify)warn('Notifications are off, so reminders can’t show up.','Turn on',function(){Native.notifySettings()});
  if(S.meds.length&&!S.exact)warn('Alarms are off for this app, so reminders may come late.','Allow alarms',function(){Native.exactSettings()});
  var t=$('today');t.textContent='';
  if(!L.length)t.append(el('div','empty',S.meds.length?'No doses left to show today.':'Your doses for today will show here.'));
@@ -179,14 +190,34 @@ function draw(){var now=Date.now(),L=doses(),h=new Date().getHours();
   c.append(pill(m.color),g,el('span','sub','Edit'));c.onclick=function(){edit(m)};q.append(c)})}
 function words(){$('ht').textContent=C.welcome;$('et').textContent=$('lt').textContent=C.note_title;$('ef').textContent='From '+C.signature;$('lb').textContent=C.note;
  var g=$('sig');g.textContent='';if(/^data:image\/(png|jpeg|webp);base64,/.test(C.signature_image)){var i=el('img');i.src=C.signature_image;i.alt=C.signature;g.append(i)}else g.textContent=C.signature}
-function setH(on){Native.health(JSON.stringify({on:on}));refresh();if(on.length)ask()}
-function health(){var b=$('health'),on=S.health.on,A=C.health;b.textContent='';
- if(!S.health.asked){var q=el('div','card');q.style.display='block';q.append(el('p','','Would you like small reminders to drink water, eat, rest and sleep? It’s up to you, and you can change it any time.'));
+/* Health reminders. "on" holds the switched-on ids, plus "=water=11:00,16:00" notes that remember chosen times. */
+function base(){return C.health.filter(function(x){return!/x[a-z]{2}$/.test(x.id)})}
+function slot(k,t){var q=+t.slice(0,2)*4+t.slice(3)/15;return k+'x'+String.fromCharCode(97+Math.floor(q/26),97+q%26)}
+function has(id){return C.health.some(function(x){return x.id===id})}
+function info(x){var on=S.health.on,m=on.filter(function(v){return v.indexOf('='+x.id+'=')===0})[0];
+ return{times:m?m.split('=')[2].split(','):x.times,custom:!!m,on:on.some(function(v){return v===x.id||v.indexOf(x.id+'x')===0})}}
+function setH(id,on,times){var out=[];base().forEach(function(x){var i=info(x),me=x.id===id||id==='*';
+  if(me&&on!=null)i.on=on;if(me&&times){i.times=times;i.custom=times.join()!==x.times.join()}
+  if(i.custom)out.push('='+x.id+'='+i.times.join(','));
+  if(i.on){if(i.custom)i.times.forEach(function(t){out.push(slot(x.id,t))});else out.push(x.id)}});
+ Native.health(JSON.stringify({on:out}));refresh();if(on)ask()}
+function health(){var b=$('health');b.textContent='';
+ if(!S.health.asked){var q=el('div','card');q.style.display='block';q.append(el('p','','Would you like small reminders to drink water, eat, rest and sleep? It’s up to you, and you can change the times or switch them off.'));
   var r=el('div','row');r.style.marginTop='12px';var y=el('button','btn small','Yes please'),n=el('button','btn small alt','No thanks');
-  y.onclick=function(){setH(A.map(function(x){return x.id}));toast('Lovely! Switch off any you don’t want.')};n.onclick=function(){setH([]);toast('No problem. They stay off.')};r.append(y,n);q.append(r);b.append(q);return}
- A.forEach(function(x){var i=on.indexOf(x.id),c=el('button','card'),g=el('span','grow');c.setAttribute('role','switch');c.setAttribute('aria-checked',i>=0);
-  g.append(el('span','name',x.label),el('span','sub',x.id==='meds'?fmt(x.times[0])+', only if one isn’t ticked':x.times.map(fmt).join(', ')));c.append(g,el('span','sw'));
-  c.onclick=function(){setH(i>=0?on.filter(function(k){return k!==x.id}):on.concat(x.id))};b.append(c)})}
+  y.onclick=function(){setH('*',true);toast('Lovely! Tap Edit to change any time.')};n.onclick=function(){setH('*',false);toast('No problem. They stay off.')};r.append(y,n);q.append(r);b.append(q);return}
+ base().forEach(function(x){var i=info(x),c=el('div','card hr'),g=el('span','grow');
+  g.append(el('span','name',x.label),el('span','sub',i.times.map(fmt).join(', ')+(x.id==='meds'&&!i.custom?', only if one isn’t ticked':'')));c.append(g);
+  if(has(slot(x.id,'00:00'))){var e=el('button','ed','Edit');e.setAttribute('aria-label','Edit times: '+x.label);e.onclick=function(){times(x)};c.append(e)}
+  var w=el('button','swb');w.setAttribute('role','switch');w.setAttribute('aria-checked',i.on);w.setAttribute('aria-label',x.label);w.append(el('span','sw'));
+  w.onclick=function(){setH(x.id,!i.on)};c.append(w);b.append(c)})}
+var H=null;
+function times(x){H={x:x,t:info(x).times.slice()};$('toast').className='';$('hst').textContent=x.label;$('herr').textContent='';tform();$('hs').className='on';$('hs').scrollTop=0;document.body.style.overflow='hidden'}
+function pick(label,vals,v,f){var s=el('select');s.setAttribute('aria-label',label);vals.forEach(function(o){var z=el('option','',o[1]);z.value=o[0];s.append(z)});s.value=v;s.onchange=function(){f(s.value)};return s}
+function tform(){var b=$('htimes'),hr=[],mn=['00','15','30','45'].map(function(m){return[m,':'+m]});b.textContent='';
+ for(var h=0;h<24;h++)hr.push([p2(h),S.h24?p2(h):(h%12||12)+(h<12?' AM':' PM')]);
+ H.t.forEach(function(t,i){var r=el('div','time');r.append(pick('Hour, time '+(i+1),hr,t.slice(0,2),function(v){H.t[i]=v+H.t[i].slice(2)}),pick('Minutes, time '+(i+1),mn,t.slice(3),function(v){H.t[i]=H.t[i].slice(0,3)+v}));
+  if(H.t.length>1){var x=el('button','x','×');x.setAttribute('aria-label','Remove time '+(i+1));x.onclick=function(){H.t.splice(i,1);tform()};r.append(x)}b.append(r)});
+ $('hmore').style.display=H.t.length<8?'':'none'}
 function edit(m){$('toast').className='';E=m?{id:m.id,days:m.days,color:m.color,times:m.times.map(function(x){return x.t})}:{id:0,days:127,color:S.meds.length%COL.length,times:['08:00']};
  $('st').textContent=m?'Edit medicine':'New medicine';$('n').value=m?m.name:'';$('d').value=m?m.note:'';$('err').textContent='';
  $('del').style.display=m?'':'none';$('del').textContent='Delete medicine';form();$('sheet').className='on';$('sheet').scrollTop=0;document.body.style.overflow='hidden'}
@@ -196,12 +227,16 @@ function form(){var t=$('times');t.textContent='';
  $('more').style.display=E.times.length<8?'':'none';
  var d=$('days');d.textContent='';D.forEach(function(x,i){var b=el('button','',x);b.setAttribute('aria-label',DN[i]);b.setAttribute('aria-pressed',!!(E.days>>i&1));b.onclick=function(){E.days^=1<<i;form()};d.append(b)});
  var c=$('cols');c.textContent='';COL.forEach(function(x,i){var b=el('button');b.append(pill(i).firstChild);b.setAttribute('aria-label',x[1]);b.setAttribute('aria-pressed',E.color===i);b.onclick=function(){E.color=i;form()};c.append(b)})}
-function canReload(){return $('sheet').className!=='on'&&$('letter').className!=='on'}
-function goBack(){if($('letter').className==='on'){$('letter').className='';document.body.style.overflow='';return true}if($('sheet').className!=='on')return false;$('sheet').className='';document.body.style.overflow='';return true}
+function canReload(){return $('sheet').className!=='on'&&$('hs').className!=='on'&&$('letter').className!=='on'}
+function goBack(){if($('hs').className==='on'){$('hs').className='';document.body.style.overflow='';return true}if($('letter').className==='on'){$('letter').className='';document.body.style.overflow='';return true}if($('sheet').className!=='on')return false;$('sheet').className='';document.body.style.overflow='';return true}
 function toast(x){var t=$('toast');t.textContent=x;t.className='on';clearTimeout(toast.t);toast.t=setTimeout(function(){t.className=''},3500)}
 function ask(){if(!S.notify)Native.askNotify()}
 $('env').onclick=function(){$('letter').className='on';$('letter').scrollTop=0;document.body.style.overflow='hidden'};$('lc').onclick=goBack;
 $('hm').append(document.querySelector('header svg').cloneNode(true));$('hello').onclick=function(){$('hello').className='off'};setTimeout($('hello').onclick,2000);
+$('hcancel').onclick=goBack;
+$('hmore').onclick=function(){var l=H.t[H.t.length-1];H.t.push(p2((+l.slice(0,2)+2)%24)+l.slice(2));tform()};
+$('hreset').onclick=function(){H.t=H.x.times.slice();tform()};
+$('hsave').onclick=function(){var t=H.t.filter(function(v,i,a){return a.indexOf(v)===i}).sort(),x=H.x;goBack();setH(x.id,true,t);toast('Saved! '+x.label+' is on for '+t.map(fmt).join(', ')+'.')};
 $('add').onclick=function(){edit(null)};$('cancel').onclick=goBack;
 $('more').onclick=function(){var l=E.times[E.times.length-1]||'08:00',h=(+l.split(':')[0]+6)%24;E.times.push(p2(h)+':'+l.split(':')[1]);form()};
 $('save').onclick=function(){var n=$('n').value.trim(),t=E.times.filter(function(x,i,a){return x&&a.indexOf(x)===i}).sort();
