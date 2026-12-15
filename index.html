@@ -5,7 +5,6 @@
 <title>Sweet Dose</title>
 <style>
 @font-face{font-family:Fredoka;src:url(fredoka.woff2) format("woff2");font-weight:300 700}
-@font-face{font-family:Allura;src:url(allura.woff2) format("woff2")}
 :root{--bg:#fff6f3;--card:#fff;--ink:#5f1a38;--soft:#94506c;--pink:#c92a63;--mid:#ffc2d9;--pale:#ffe1ec;--line:#ffd0e1;--mint:#2f7d62}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0}
@@ -88,8 +87,6 @@ select:focus-visible{outline:3px solid var(--pink);outline-offset:2px}
 .paper{background:#fffdf8;border-radius:26px;padding:24px 22px 22px;margin-bottom:16px}
 .paper h2{margin:0 0 14px;font-size:24px}
 .paper p{white-space:pre-line;font-size:18px;line-height:1.55;overflow-wrap:anywhere}
-#sig{font:54px/1.2 Allura,cursive;color:var(--pink);text-align:right;margin-top:14px;padding-right:8px}
-#sig img{max-width:70%;max-height:110px}
 #letter .btn{width:100%}
 #hello{position:fixed;inset:0;background:var(--mid);z-index:8;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;transition:opacity .35s}
 #hello.off{opacity:0;pointer-events:none}
@@ -118,7 +115,7 @@ select:focus-visible{outline:3px solid var(--pink);outline-offset:2px}
 </header>
 <main>
  <div id="warn"></div>
- <button class="card" id="env"><svg viewBox="0 0 56 46" aria-hidden="true"><rect x="2" y="4" width="52" height="38" rx="7" fill="#ffe1ec" stroke="#5f1a38" stroke-width="2"/><path d="M4 8l24 18L52 8" fill="none" stroke="#5f1a38" stroke-width="2" stroke-linejoin="round"/><path d="M28 34c-6-4.500-9-7.500-9-11a4.700 4.700 0 0 1 9-2 4.700 4.700 0 0 1 9 2c0 3.500-3 6.500-9 11z" fill="#c92a63"/></svg><span class="grow"><span class="name" id="et"></span><span class="sub" id="ef"></span></span><span class="sub">Open</span></button>
+ <button class="card" id="env"><svg viewBox="0 0 56 46" aria-hidden="true"><rect x="2" y="4" width="52" height="38" rx="7" fill="#ffe1ec" stroke="#5f1a38" stroke-width="2"/><path d="M4 8l24 18L52 8" fill="none" stroke="#5f1a38" stroke-width="2" stroke-linejoin="round"/><path d="M28 34c-6-4.500-9-7.500-9-11a4.700 4.700 0 0 1 9-2 4.700 4.700 0 0 1 9 2c0 3.500-3 6.500-9 11z" fill="#c92a63"/></svg><span class="grow"><span class="name" id="et"></span></span><span class="sub">Open</span></button>
  <h2>Today</h2><div id="today"></div>
  <h2>My medicines</h2><div id="meds"></div>
  <h2>Little health reminders</h2><div id="health"></div>
@@ -143,7 +140,7 @@ select:focus-visible{outline:3px solid var(--pink);outline-offset:2px}
  <div class="row"><button class="btn small alt" id="hmore">Add another time</button><button class="btn small alt" id="hreset">Use the usual times</button></div>
  <p id="herr" role="alert"></p><button class="btn" id="hsave">Save</button>
 </div>
-<div id="letter" role="dialog" aria-modal="true" aria-labelledby="lt"><div class="paper"><h2 id="lt"></h2><p id="lb"></p><div id="sig"></div></div><button class="btn" id="lc">Close</button></div>
+<div id="letter" role="dialog" aria-modal="true" aria-labelledby="lt"><div class="paper"><h2 id="lt"></h2><p id="lb"></p></div><button class="btn" id="lc">Close</button></div>
 <div id="toast" role="status"></div>
 <script>
 var C={},$=function(i){return document.getElementById(i)},S={meds:[],log:{},snoozes:[]},E=null,last='';
@@ -188,8 +185,8 @@ function draw(){var now=Date.now(),L=doses(),h=new Date().getHours();
  S.meds.forEach(function(m){var c=el('button','card'),g=el('span','grow');g.append(el('span','name',m.name),
   el('span','sub',m.times.map(function(x){return fmt(x.t)}).join(', ')),el('span','sub',dayText(m.days)));
   c.append(pill(m.color),g,el('span','sub','Edit'));c.onclick=function(){edit(m)};q.append(c)})}
-function words(){$('ht').textContent=C.welcome;$('et').textContent=$('lt').textContent=C.note_title;$('ef').textContent='From '+C.signature;$('lb').textContent=C.note;
- var g=$('sig');g.textContent='';if(/^data:image\/(png|jpeg|webp);base64,/.test(C.signature_image)){var i=el('img');i.src=C.signature_image;i.alt=C.signature;g.append(i)}else g.textContent=C.signature}
+function words(){$('ht').textContent=C.welcome;$('et').textContent=$('lt').textContent=C.note_title;
+ $('lb').textContent=C.note.replace(/^Dear [^,\n]+,/,'Dear Cinnamon Roll,')}
 /* Health reminders. "on" holds the switched-on ids, plus "=water=11:00,16:00" notes that remember chosen times. */
 function base(){return C.health.filter(function(x){return!/x[a-z]{2}$/.test(x.id)})}
 function slot(k,t){var q=+t.slice(0,2)*4+t.slice(3)/15;return k+'x'+String.fromCharCode(97+Math.floor(q/26),97+q%26)}
